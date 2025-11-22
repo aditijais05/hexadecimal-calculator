@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hexadecimal Calculator (Signed/Unsigned)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7fafc;
+        }
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background-color: #9088ff;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-track {
+            background-color: #e2e8f0;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4 bg-gray-100">
+
+    <div class="w-full max-w-lg bg-white shadow-2xl rounded-xl p-8 space-y-8 border border-indigo-200">
+        <h1 class="text-3xl font-extrabold text-center text-indigo-700">32-bit Hex Calculator</h1>
+        <p class="text-center text-gray-500">Performs 32-bit arithmetic operations ($00000000$ to $FFFFFFFF$).</p>
+
+        <!-- Mode Selector -->
+        <div class="bg-indigo-50 p-4 rounded-lg">
+            <label class="block text-sm font-bold text-indigo-700 mb-2">Calculation Mode:</label>
+            <div class="flex justify-around space-x-4">
+                <label class="flex items-center space-x-2 cursor-pointer">
+                    <input type="radio" name="mode" value="unsigned" checked
+                           class="form-radio text-indigo-600 focus:ring-indigo-500 h-4 w-4" onclick="calculate()">
+                    <span class="text-gray-700 font-medium">Unsigned</span>
+                </label>
+                <label class="flex items-center space-x-2 cursor-pointer">
+                    <input type="radio" name="mode" value="signed"
+                           class="form-radio text-indigo-600 focus:ring-indigo-500 h-4 w-4" onclick="calculate()">
+                    <span class="text-gray-700 font-medium">Signed (2's Comp)</span>
+                </label>
+            </div>
+        </div>
+
+        <!-- Input Section -->
+        <div class="flex flex-col space-y-4">
+            <!-- Hex A Input -->
+            <div>
+                <label for="hexA" class="block text-sm font-medium text-gray-700 mb-1">Hex Number A (Max $FFFFFFFF$)</label>
+                <input type="text" id="hexA" placeholder="e.g., 2A" value="A" maxlength="8"
+                       class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 text-lg uppercase tracking-wider transition duration-150 ease-in-out">
+            </div>
+
+            <!-- Operator and Hex B Input Group -->
+            <div class="flex space-x-3 items-center">
+                <!-- Operator Select -->
+                <div class="flex-shrink-0">
+                    <label for="operator" class="block text-sm font-medium text-gray-700 mb-1">Operator</label>
+                    <select id="operator"
+                            class="px-4 py-3 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 text-lg font-bold bg-white transition duration-150 ease-in-out">
+                        <option value="+">+</option>
+                        <option value="-">-</option>
+                        <option value="*">*</option>
+                        <option value="/">/</option>
+                    </select>
+                </div>
+
+                <!-- Hex B Input -->
+                <div class="flex-grow">
+                    <label for="hexB" class="block text-sm font-medium text-gray-700 mb-1">Hex Number B (Max $FFFFFFFF$)</label>
+                    <input type="text" id="hexB" placeholder="e.g., 10" value="5" maxlength="8"
+                           class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 text-lg uppercase tracking-wider transition duration-150 ease-in-out">
+                </div>
+            </div>
+
+            <!-- Error Message -->
+            <p id="errorMessage" class="text-sm text-red-600 h-5"></p>
+        </div>
+
+        <!-- Calculate Button -->
+        <button id="calculateButton"
+                class="w-full bg-indigo-600 text-white font-semibold py-3 rounded-lg shadow-md hover:bg-indigo-700 transition duration-200 ease-in-out transform hover:scale-[1.01] focus:outline-none focus:ring-4 focus:ring-indigo-500 focus:ring-opacity-50">
+            Calculate
+        </button>
+
+        <!-- Result Section -->
+        <div class="bg-indigo-50 p-6 rounded-lg border-2 border-indigo-300 space-y-4">
+            <h2 class="text-xl font-bold text-indigo-700">Result:</h2>
+            <div class="flex justify-between items-center bg-white p-3 rounded-lg border border-indigo-300">
+                <span class="text-sm font-medium text-gray-500">Hexadecimal (32-bit)</span>
+                <code id="resultHex" class="text-2xl font-mono text-indigo-800 break-all">00000000</code>
+            </div>
+            <div class="flex justify-between items-center bg-white p-3 rounded-lg border border-indigo-300">
+                <span class="text-sm font-medium text-gray-500">Decimal Value</span>
+                <code id="resultDec" class="text-2xl font-mono text-gray-800 break-all">0</code>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- CONSTANTS ---
+        const WORD_SIZE = 32;
+        // 2^32 (4294967296) - Used for modulo operation (wrapping)
+        const MAX_UNSIGNED = BigInt(2) ** BigInt(WORD_SIZE); 
+        // 2^31 (2147483648) - Used to check the sign bit (MSB)
+        const HALF_WORD_SIGNED_MAX = BigInt(2) ** BigInt(WORD_SIZE - 1); 
+
+        // --- DOM Elements ---
+        const hexAInput = document.getElementById('hexA');
+        const hexBInput = document.getElementById('hexB');
+        const operatorSelect = document.getElementById('operator');
+        const calculateButton = document.getElementById('calculateButton');
+        const resultHexDisplay = document.getElementById('resultHex');
+        const resultDecDisplay = document.getElementById('resultDec');
+        const errorMessageDisplay = document.getElementById('errorMessage');
+
+        /**
+         * Clears the error message and sets default result displays.
+         */
+        function clearResults() {
+            errorMessageDisplay.textContent = '';
+            resultHexDisplay.textContent = '00000000';
+            resultDecDisplay.textContent = '0';
+        }
+
+        /**
+         * Validates if the input string is a valid non-empty hexadecimal number (up to 8 digits).
+         * @param {string} hexStr The string to validate.
+         * @returns {boolean} True if valid, false otherwise.
+         */
+        function isValidHex(hexStr) {
+            if (!hexStr) return false;
+            return /^[0-9A-Fa-f]{1,8}$/.test(hexStr);
+        }
+
+        /**
+         * Performs the 32-bit hexadecimal calculation using BigInt for precision.
+         */
+        function calculate() {
+            clearResults();
+
+            const hexA = hexAInput.value.trim().toUpperCase();
+            const hexB = hexBInput.value.trim().toUpperCase();
+            const operator = operatorSelect.value;
+            const mode = document.querySelector('input[name="mode"]:checked').value;
+
+            // 1. Validation
+            if (!isValidHex(hexA)) {
+                errorMessageDisplay.textContent = 'Error: First number is not a valid 32-bit hex value (0-9, A-F).';
+                return;
+            }
+            if (!isValidHex(hexB)) {
+                errorMessageDisplay.textContent = 'Error: Second number is not a valid 32-bit hex value (0-9, A-F).';
+                return;
+            }
+
+            // 2. Conversion to BigInt (Treated as Unsigned input initially)
+            let bigA, bigB;
+            try {
+                bigA = BigInt('0x' + hexA);
+                bigB = BigInt('0x' + hexB);
+            } catch (e) {
+                errorMessageDisplay.textContent = 'Error: Invalid number format.';
+                return;
+            }
+
+            // 3. Calculation
+            let bigResult;
+            let error = null;
+
+            switch (operator) {
+                case '+':
+                    bigResult = bigA + bigB;
+                    break;
+                case '-':
+                    bigResult = bigA - bigB;
+                    break;
+                case '*':
+                    bigResult = bigA * bigB;
+                    break;
+                case '/':
+                    if (bigB === BigInt(0)) {
+                        error = 'Error: Division by zero is not allowed.';
+                    } else {
+                        // Integer division
+                        bigResult = bigA / bigB;
+                    }
+                    break;
+                default:
+                    error = 'Error: Invalid operator selected.';
+            }
+
+            if (error) {
+                errorMessageDisplay.textContent = error;
+                return;
+            }
+
+            // 4. 32-bit Wrapping
+            // This result is the final 32-bit value (0 to FFFFFFFF)
+            bigResult = bigResult % MAX_UNSIGNED;
+            // Handle negative BigInt results by wrapping them positively (e.g., 0 - 1 = FFFFFFFF)
+            if (bigResult < BigInt(0)) {
+                bigResult += MAX_UNSIGNED;
+            }
+
+            // 5. Hex Display
+            // Convert the final 32-bit positive result to an 8-digit hex string, padded with zeros
+            const resultHex = bigResult.toString(16).toUpperCase().padStart(8, '0');
+            resultHexDisplay.textContent = resultHex;
+
+            // 6. Decimal Display (Mode-dependent)
+            let resultDec;
+
+            if (mode === 'unsigned') {
+                // Unsigned: The decimal value is the positive BigInt result.
+                resultDec = bigResult.toString();
+            } else { // 'signed' (2's Complement)
+                // Signed: Check if the most significant bit (MSB) is set (i.e., if the value >= 2^31)
+                if (bigResult >= HALF_WORD_SIGNED_MAX) {
+                    // If MSB is set (FF... or 80... in hex), the number is negative.
+                    // Value = bigResult - 2^32
+                    resultDec = (bigResult - MAX_UNSIGNED).toString();
+                } else {
+                    // If MSB is not set, the number is positive.
+                    resultDec = bigResult.toString();
+                }
+            }
+            
+            resultDecDisplay.textContent = resultDec;
+            errorMessageDisplay.textContent = '';
+        }
+
+        // --- Event Listeners ---
+        calculateButton.addEventListener('click', calculate);
+        operatorSelect.addEventListener('change', calculate);
+
+        // Input field helpers
+        [hexAInput, hexBInput].forEach(element => {
+            // Recalculate on Enter key press
+            element.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    calculate();
+                }
+            });
+
+            // Auto-capitalize and filter non-hex characters
+            element.addEventListener('input', (e) => {
+                const value = e.target.value.toUpperCase();
+                // Filter out any character that is not a valid hex digit (0-9, A-F)
+                e.target.value = value.replace(/[^0-9A-F]/g, '');
+                // Clear error messages while typing if it's currently showing a format error
+                if (errorMessageDisplay.textContent.includes('valid hex value')) {
+                     errorMessageDisplay.textContent = '';
+                }
+            });
+        });
+
+        // Initial calculation on load
+        document.addEventListener('DOMContentLoaded', calculate);
+
+    </script>
+</body>
+</html>
